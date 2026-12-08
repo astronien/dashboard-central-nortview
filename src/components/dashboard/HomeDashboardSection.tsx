@@ -473,14 +473,32 @@ function CombinedOfficerKpiTable({ data }: { data: CombinedOfficerKpiData }) {
     };
   }, [rows, categories, presets]);
 
-  // ช่องยอดขายตามหมวด: เป้า / ยอดจริง / %ถึงเป้า (3 บรรทัดกะทัดรัด)
-  const renderCatCell = (cell: CombinedCatCell | undefined, isTotal = false) => {
+  // เป้าที่ใช้กันเกือบทุกคน (ค่าที่พบบ่อยสุด) — โชว์ครั้งเดียวในแถว "เป้า" ด้านบน
+  const modeOf = (vals: number[]) => {
+    const m = new Map<number, number>();
+    for (const v of vals) if (v > 0) m.set(v, (m.get(v) ?? 0) + 1);
+    let best = 0;
+    let n = 0;
+    for (const [v, c] of m) if (c > n) [best, n] = [v, c];
+    return best;
+  };
+  const catTarget: Record<string, number> = {};
+  for (const c of categories) catTarget[c] = modeOf(rows.map((r) => r.cats[c]?.target ?? 0));
+  const totalTarget = modeOf(rows.map((r) => r.catTotal.target));
+  const wonderTarget: Record<string, number> = {};
+  for (const p of presets) wonderTarget[p.id] = modeOf(rows.map((r) => r.wonders[p.id]?.target ?? 0));
+  /** บรรทัดเป้าในช่อง: โชว์เฉพาะคนที่เป้าไม่เท่ากับแถวด้านบน */
+  const ownTarget = (t: number, common: number, text: string) =>
+    t > 0 && Math.round(t) !== Math.round(common) ? (
+      <span className="text-[11px] text-amber-200/80 tabular-nums">เป้า {text}</span>
+    ) : null;
+
+  // ช่องยอดขายตามหมวด: ยอดจริง / %ถึงเป้า (เป้าอยู่แถวบนสุด)
+  const renderCatCell = (cell: CombinedCatCell | undefined, isTotal = false, common = 0) => {
     if (!cell) return <span className="text-white/25">—</span>;
     return (
       <div className="flex flex-col items-end gap-0.5 leading-none">
-        <span className="text-[11px] text-white/35 tabular-nums">
-          {cell.target > 0 ? fmtCompact(cell.target) : "—"}
-        </span>
+        {ownTarget(cell.target, common, fmtCompact(cell.target))}
         <span className={`font-mono tabular-nums ${isTotal ? "font-semibold text-emerald-200" : "font-semibold text-white"}`}>
           {fmtCompact(cell.actual)}
         </span>
@@ -496,7 +514,7 @@ function CombinedOfficerKpiTable({ data }: { data: CombinedOfficerKpiData }) {
   };
 
   // ช่อง 7 Wonders: เป้า% / ยอด A/B (หรือค่า) / %ถึงเป้า
-  const renderWonderCell = (cell: CombinedWonderCell | undefined) => {
+  const renderWonderCell = (cell: CombinedWonderCell | undefined, common: number | null = null) => {
     if (!cell) return <span className="text-white/25">—</span>;
     const percentPreset = isPercentCalc(cell.calcType);
     // สีของ badge scale เทียบเป้า (actual/target*100) ให้เหมือน staff profile
@@ -508,9 +526,7 @@ function CombinedOfficerKpiTable({ data }: { data: CombinedOfficerKpiData }) {
         : formatKpiCell(cell.actual, cell.calcType);
     return (
       <div className="flex flex-col items-end gap-0.5 leading-none">
-        <span className="text-[11px] text-white/35 tabular-nums">
-          {cell.target > 0 ? (percentPreset ? `${cell.target}%` : fmtCompact(cell.target)) : "—"}
-        </span>
+        {common != null ? ownTarget(cell.target, common, percentPreset ? `${cell.target}%` : fmtCompact(cell.target)) : null}
         <span className="font-mono font-semibold text-white tabular-nums">{actualText}</span>
         {cell.target > 0 ? (
           <span className={`text-[11px] ${achBadgeClass(scaled)}`}>
@@ -558,7 +574,7 @@ function CombinedOfficerKpiTable({ data }: { data: CombinedOfficerKpiData }) {
             ยอดขายตามหมวด + 7 Wonders รายคน
           </h2>
           <p className="text-[11px] text-white/45">
-            แต่ละช่อง: บนสุด = เป้า · กลาง = ยอดจริง (7 Wonders = จำนวนที่แนบ/ฐาน) · ล่าง = % ถึงเป้า
+            แถวบนสุด = เป้าต่อคน · แต่ละช่อง: บน = ยอดจริง (7 Wonders = จำนวนที่แนบ/ฐาน) · ล่าง = % ถึงเป้า · ถ้าใครเป้าไม่เท่าคนอื่นจะมีบรรทัด "เป้า" สีเหลืองในช่องนั้น
           </p>
         </div>
       </div>
@@ -695,6 +711,37 @@ function CombinedOfficerKpiTable({ data }: { data: CombinedOfficerKpiData }) {
               ) : null}
             </thead>
             <tbody>
+              {/* เป้าต่อคน (ทุกคนเท่ากัน) — โชว์ครั้งเดียว */}
+              <tr className="border-b border-white/10 bg-black/20">
+                <td className="py-1.5 px-1 sticky left-0 z-10 bg-[#0c3123]">
+                  <div className="text-[11px] font-semibold text-white/80">เป้าต่อคน</div>
+                </td>
+                {categories.map((cat, i) => (
+                  <td key={cat} className={`py-1.5 px-1 text-right tabular-nums text-[11px] text-white/80 ${i === 0 ? "border-l border-white/5" : ""}`}>
+                    {catTarget[cat] > 0 ? fmtCompact(catTarget[cat]) : "—"}
+                  </td>
+                ))}
+                <td className="py-1.5 px-1 text-right tabular-nums text-[11px] text-white/80 bg-emerald-500/5">
+                  {totalTarget > 0 ? fmtCompact(totalTarget) : "—"}
+                </td>
+                {presets.map((p, i) => {
+                  const t = wonderTarget[p.id];
+                  const td = (
+                    <td key={p.id} className={`py-1.5 px-1 text-right tabular-nums text-[11px] text-white/80 ${i === 0 ? "border-l border-white/5" : ""}`}>
+                      {t > 0 ? (isPercentCalc(p.calcType) ? `${t}%` : fmtCompact(t)) : "—"}
+                    </td>
+                  );
+                  return isSplit(p)
+                    ? [
+                        td,
+                        <td key={`${p.id}-appr`} className="py-1.5 px-1 text-right tabular-nums text-[11px] text-white/80">
+                          {/ufund/i.test(p.name) ? "—" : p.calcType === "tradeIn" ? "50%" : "—"}
+                        </td>,
+                      ]
+                    : td;
+                })}
+                {hasCsat ? <td className="py-1.5 px-1 border-l border-white/5" /> : null}
+              </tr>
               {[{ row: totalRow, isTotal: true }, ...sortedRows.map((r) => ({ row: r, isTotal: false }))].map(({ row, isTotal }, idx) => (
                 <tr
                   key={`${row.officer.name}-${idx}`}
@@ -719,11 +766,11 @@ function CombinedOfficerKpiTable({ data }: { data: CombinedOfficerKpiData }) {
                       key={cat}
                       className={`py-1 px-1 text-right align-top ${i === 0 ? "border-l border-white/5" : ""}`}
                     >
-                      {isTotal ? renderTotalPct(totalCatPct(row.cats[cat])) : renderCatCell(row.cats[cat])}
+                      {isTotal ? renderTotalPct(totalCatPct(row.cats[cat])) : renderCatCell(row.cats[cat], false, catTarget[cat])}
                     </td>
                   ))}
                   <td className="py-1 px-1 text-right align-top bg-emerald-500/5">
-                    {isTotal ? renderTotalPct(totalCatPct(row.catTotal)) : renderCatCell(row.catTotal, true)}
+                    {isTotal ? renderTotalPct(totalCatPct(row.catTotal)) : renderCatCell(row.catTotal, true, totalTarget)}
                   </td>
                   {presets.map((p, i) => {
                     const td = (
@@ -736,7 +783,7 @@ function CombinedOfficerKpiTable({ data }: { data: CombinedOfficerKpiData }) {
                               const t = totalWonderPct(row.wonders[p.id]);
                               return renderTotalPct(t.pct, t.scaled);
                             })()
-                          : renderWonderCell(row.wonders[p.id])}
+                          : renderWonderCell(row.wonders[p.id], wonderTarget[p.id])}
                       </td>
                     );
                     if (!isSplit(p)) return td;
