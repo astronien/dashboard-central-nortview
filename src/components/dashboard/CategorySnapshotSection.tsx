@@ -34,9 +34,6 @@ function formatValue(item: CategorySnapshotItem): string {
   if (item.measureType === "quantity") {
     return item.actual.toLocaleString();
   }
-  if (item.actual >= 1_000_000) {
-    return `฿${(item.actual / 1_000_000).toFixed(2)}M`;
-  }
   return `฿${Math.round(item.actual).toLocaleString()}`;
 }
 
@@ -44,15 +41,11 @@ function formatTarget(item: CategorySnapshotItem): string {
   if (isQuantityItem(item)) {
     return item.target.toLocaleString();
   }
-  if (item.target >= 1_000_000) {
-    return `฿${(item.target / 1_000_000).toFixed(2)}M`;
-  }
   return `฿${Math.round(item.target).toLocaleString()}`;
 }
 
 function formatMetric(value: number, measureType: "revenue" | "quantity" | undefined, isCurrency: boolean): string {
   if (isCurrency) {
-    if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(2)}M`;
     return Math.round(value).toLocaleString();
   }
   return Math.round(value).toLocaleString();
@@ -114,7 +107,7 @@ export const CategorySnapshotSection = React.forwardRef<HTMLDivElement, { items:
                 </span>
               </div>
 
-              <div className="text-2xl font-semibold text-white leading-none">
+              <div className="text-xl xl:text-2xl font-semibold text-white leading-none tabular-nums">
                 {formatValue(item)}
               </div>
               {item.category === "Trade In" ? (
